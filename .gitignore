@@ -1,0 +1,44 @@
+# Build artifacts
+build/
+*/build/
+*.o
+*.a
+*.so
+*.dylib
+
+# IDE
+.vscode/
+.idea/
+*.xcodeproj/
+*.xcworkspace/
+
+# Node
+node_modules/
+dist/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
+venv/
+outputs/
+uploads/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# JUCE
+Builds/
+JuceLibraryCode/
+
+# Temporary
+*.tmp
+*.temp
+
+.turbo/
+.ralph/
+heartlib/
+plugin/JUCE/

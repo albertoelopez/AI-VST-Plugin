@@ -1,0 +1,68 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_formats/juce_audio_formats.h>
+#include "ApiClient.h"
+
+class AIVSTAudioProcessor : public juce::AudioProcessor,
+                            public juce::ValueTree::Listener
+{
+public:
+    AIVSTAudioProcessor();
+    ~AIVSTAudioProcessor() override;
+
+    void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override;
+
+#ifndef JucePlugin_PreferredChannelConfigurations
+    bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
+#endif
+
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override;
+
+    const juce::String getName() const override;
+
+    bool acceptsMidi() const override;
+    bool producesMidi() const override;
+    bool isMidiEffect() const override;
+    double getTailLengthSeconds() const override;
+
+    int getNumPrograms() override;
+    int getCurrentProgram() override;
+    void setCurrentProgram(int index) override;
+    const juce::String getProgramName(int index) override;
+    void changeProgramName(int index, const juce::String& newName) override;
+
+    void getStateInformation(juce::MemoryBlock& destData) override;
+    void setStateInformation(const void* data, int sizeInBytes) override;
+
+    ApiClient& getApiClient() { return apiClient; }
+
+    juce::AudioBuffer<float>& getRecordedBuffer() { return recordedBuffer; }
+    bool isRecording() const { return recording; }
+    void startRecording();
+    void stopRecording();
+
+    void loadGeneratedAudio(const juce::URL& url);
+    juce::AudioBuffer<float>& getGeneratedBuffer() { return generatedBuffer; }
+    bool hasGeneratedAudio() const { return generatedBuffer.getNumSamples() > 0; }
+
+    std::function<void(const juce::String&)> onStatusUpdate;
+
+private:
+    ApiClient apiClient;
+
+    juce::AudioBuffer<float> recordedBuffer;
+    juce::AudioBuffer<float> generatedBuffer;
+    int recordPosition = 0;
+    bool recording = false;
+
+    double currentSampleRate = 44100.0;
+
+    juce::AudioFormatManager formatManager;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AIVSTAudioProcessor)
+};
