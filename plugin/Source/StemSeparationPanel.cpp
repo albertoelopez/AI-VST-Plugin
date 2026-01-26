@@ -21,9 +21,6 @@ void StemSeparationPanel::setupUI()
     browseButton.onClick = [this]() { onBrowseClicked(); };
     addAndMakeVisible(browseButton);
 
-    recordButton.onClick = [this]() { onRecordClicked(); };
-    addAndMakeVisible(recordButton);
-
     separateButton.onClick = [this]() { onSeparateClicked(); };
     separateButton.setEnabled(false);
     addAndMakeVisible(separateButton);
@@ -143,10 +140,8 @@ void StemSeparationPanel::resized()
     bounds.removeFromTop(10);
 
     auto buttonRow = bounds.removeFromTop(35);
-    int buttonWidth = (buttonRow.getWidth() - 20) / 3;
+    int buttonWidth = (buttonRow.getWidth() - 10) / 2;
     browseButton.setBounds(buttonRow.removeFromLeft(buttonWidth));
-    buttonRow.removeFromLeft(10);
-    recordButton.setBounds(buttonRow.removeFromLeft(buttonWidth));
     buttonRow.removeFromLeft(10);
     separateButton.setBounds(buttonRow);
 
@@ -243,35 +238,6 @@ void StemSeparationPanel::onBrowseClicked()
                 separateButton.setEnabled(true);
             }
         });
-}
-
-void StemSeparationPanel::onRecordClicked()
-{
-    auto& recordedBuffer = audioProcessor.getRecordedBuffer();
-    if (recordedBuffer.getNumSamples() > 0)
-    {
-        auto tempFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                            .getChildFile("recorded_audio.wav");
-
-        juce::WavAudioFormat format;
-        std::unique_ptr<juce::AudioFormatWriter> writer(
-            format.createWriterFor(new juce::FileOutputStream(tempFile),
-                                   44100.0, recordedBuffer.getNumChannels(), 16, {}, 0));
-
-        if (writer != nullptr)
-        {
-            writer->writeFromAudioSampleBuffer(recordedBuffer, 0, recordedBuffer.getNumSamples());
-            writer.reset();
-
-            selectedFile = tempFile;
-            dropZoneLabel.setText("Using recorded audio", juce::dontSendNotification);
-            separateButton.setEnabled(true);
-        }
-    }
-    else
-    {
-        statusLabel.setText("No recorded audio available", juce::dontSendNotification);
-    }
 }
 
 void StemSeparationPanel::onSeparateClicked()

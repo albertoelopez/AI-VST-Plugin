@@ -29,8 +29,6 @@ private:
     juce::Slider tempoSlider;
 
     juce::TextButton generateButton{"Generate"};
-    juce::TextButton recordButton{"Record Input"};
-    juce::TextButton stopButton{"Stop"};
     juce::TextButton downloadButton{"Download"};
 
     juce::Label statusLabel;
@@ -42,8 +40,6 @@ private:
     bool isGenerating = false;
 
     void onGenerateClicked();
-    void onRecordClicked();
-    void onStopClicked();
     void onDownloadClicked();
     void pollGenerationStatus();
 

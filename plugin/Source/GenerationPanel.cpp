@@ -56,13 +56,6 @@ void GenerationPanel::setupUI()
     generateButton.onClick = [this]() { onGenerateClicked(); };
     addAndMakeVisible(generateButton);
 
-    recordButton.onClick = [this]() { onRecordClicked(); };
-    addAndMakeVisible(recordButton);
-
-    stopButton.onClick = [this]() { onStopClicked(); };
-    stopButton.setEnabled(false);
-    addAndMakeVisible(stopButton);
-
     downloadButton.onClick = [this]() { onDownloadClicked(); };
     downloadButton.setEnabled(false);
     addAndMakeVisible(downloadButton);
@@ -94,9 +87,7 @@ void GenerationPanel::applyDarkTheme()
     promptEditor.setColour(juce::TextEditor::focusedOutlineColourId, accentColour);
 
     generateButton.setColour(juce::TextButton::buttonColourId, primaryColour);
-    recordButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff10b981));
-    stopButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xffef4444));
-    downloadButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff8b5cf6));
+    downloadButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff10b981));
 }
 
 void GenerationPanel::paint(juce::Graphics& g)
@@ -140,13 +131,9 @@ void GenerationPanel::resized()
     bounds.removeFromTop(20);
 
     auto buttonRow = bounds.removeFromTop(40);
-    int buttonWidth = (buttonRow.getWidth() - 30) / 4;
+    int buttonWidth = (buttonRow.getWidth() - 10) / 2;
 
     generateButton.setBounds(buttonRow.removeFromLeft(buttonWidth));
-    buttonRow.removeFromLeft(10);
-    recordButton.setBounds(buttonRow.removeFromLeft(buttonWidth));
-    buttonRow.removeFromLeft(10);
-    stopButton.setBounds(buttonRow.removeFromLeft(buttonWidth));
     buttonRow.removeFromLeft(10);
     downloadButton.setBounds(buttonRow);
 
@@ -172,7 +159,6 @@ void GenerationPanel::onGenerateClicked()
     isGenerating = true;
     progress = 0.0;
     generateButton.setEnabled(false);
-    stopButton.setEnabled(true);
     statusLabel.setText("Generating...", juce::dontSendNotification);
 
     juce::String type = typeSelector.getText().toLowerCase();
@@ -192,35 +178,9 @@ void GenerationPanel::onGenerateClicked()
             {
                 isGenerating = false;
                 generateButton.setEnabled(true);
-                stopButton.setEnabled(false);
                 statusLabel.setText("Error: " + result.error, juce::dontSendNotification);
             }
         });
-}
-
-void GenerationPanel::onRecordClicked()
-{
-    if (audioProcessor.isRecording())
-    {
-        audioProcessor.stopRecording();
-        recordButton.setButtonText("Record Input");
-    }
-    else
-    {
-        audioProcessor.startRecording();
-        recordButton.setButtonText("Stop Recording");
-    }
-}
-
-void GenerationPanel::onStopClicked()
-{
-    stopTimer();
-    isGenerating = false;
-    currentJobId = "";
-    progress = 0.0;
-    generateButton.setEnabled(true);
-    stopButton.setEnabled(false);
-    statusLabel.setText("Cancelled", juce::dontSendNotification);
 }
 
 void GenerationPanel::timerCallback()
@@ -242,7 +202,6 @@ void GenerationPanel::pollGenerationStatus()
                 isGenerating = false;
                 progress = 1.0;
                 generateButton.setEnabled(true);
-                stopButton.setEnabled(false);
 
                 if (result.outputUrl.isNotEmpty())
                 {
@@ -262,7 +221,6 @@ void GenerationPanel::pollGenerationStatus()
                 isGenerating = false;
                 progress = 0.0;
                 generateButton.setEnabled(true);
-                stopButton.setEnabled(false);
                 statusLabel.setText("Failed: " + result.error, juce::dontSendNotification);
             }
             else

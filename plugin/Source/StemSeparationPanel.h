@@ -23,7 +23,6 @@ private:
 
     juce::Label dropZoneLabel{"dropZone", "Drop audio file here or click to browse"};
     juce::TextButton browseButton{"Browse..."};
-    juce::TextButton recordButton{"Use Recorded Audio"};
     juce::TextButton separateButton{"Separate Stems"};
 
     juce::ToggleButton vocalsToggle{"Vocals"};
@@ -58,7 +57,6 @@ private:
     int completedDownloads = 0;
 
     void onBrowseClicked();
-    void onRecordClicked();
     void onSeparateClicked();
     void onExportClicked();
     void pollSeparationStatus();
