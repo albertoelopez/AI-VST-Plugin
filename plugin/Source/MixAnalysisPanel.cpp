@@ -1,10 +1,39 @@
 #include "MixAnalysisPanel.h"
 
+void MixHistoryModel::paintListBoxItem(int row, juce::Graphics& g, int w, int h, bool selected)
+{
+    if (row < 0 || row >= static_cast<int>(items.size()))
+        return;
+
+    const auto& item = items[static_cast<size_t>(row)];
+
+    if (selected)
+        g.fillAll(juce::Colour(0xff6366f1).withAlpha(0.3f));
+    else
+        g.fillAll(juce::Colour(0xff1a1a2e));
+
+    g.setColour(juce::Colour(0xff22d3ee));
+    g.setFont(juce::Font(10.0f));
+    g.drawText(item.getTypeString().toUpperCase(), 5, 2, w - 10, 12, juce::Justification::left);
+
+    g.setColour(juce::Colour(0xfff8fafc));
+    g.setFont(juce::Font(11.0f));
+    juce::String displayText = item.type == HistoryItemType::Generation
+        ? item.prompt.substring(0, 30) + (item.prompt.length() > 30 ? "..." : "")
+        : item.sourceFileName;
+    g.drawText(displayText, 5, 14, w - 10, 14, juce::Justification::left);
+
+    g.setColour(juce::Colour(0xff64748b));
+    g.setFont(juce::Font(9.0f));
+    g.drawText(item.timestamp.formatted("%m/%d %H:%M"), 5, h - 14, w - 10, 12, juce::Justification::left);
+}
+
 MixAnalysisPanel::MixAnalysisPanel(AIVSTAudioProcessor& processor)
     : audioProcessor(processor)
 {
     setupUI();
     applyDarkTheme();
+    refreshHistoryList();
 }
 
 MixAnalysisPanel::~MixAnalysisPanel()
@@ -76,6 +105,29 @@ void MixAnalysisPanel::setupUI()
 
     statusLabel.setJustificationType(juce::Justification::centred);
     addAndMakeVisible(statusLabel);
+
+    historyToggle.onClick = [this]() {
+        historyExpanded = !historyExpanded;
+        historyToggle.setButtonText(historyExpanded ? "▼ Audio History" : "▶ Audio History");
+        if (historyExpanded)
+            refreshHistoryList();
+        historyList.setVisible(historyExpanded);
+        useHistoryButton.setVisible(historyExpanded);
+        resized();
+    };
+    addAndMakeVisible(historyToggle);
+
+    historyList.setModel(&historyModel);
+    historyList.setRowHeight(42);
+    historyList.setColour(juce::ListBox::backgroundColourId, juce::Colour(0xff1a1a2e));
+    historyList.setColour(juce::ListBox::outlineColourId, juce::Colour(0xff2a2a4a));
+    historyList.setVisible(false);
+    addAndMakeVisible(historyList);
+
+    useHistoryButton.onClick = [this]() { onUseHistoryClicked(); };
+    useHistoryButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff8b5cf6));
+    useHistoryButton.setVisible(false);
+    addAndMakeVisible(useHistoryButton);
 }
 
 void MixAnalysisPanel::applyDarkTheme()
@@ -103,6 +155,9 @@ void MixAnalysisPanel::applyDarkTheme()
     analyzeButton.setColour(juce::TextButton::buttonColourId, primaryColour);
     applyButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff8b5cf6));
     downloadButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff10b981));
+
+    historyToggle.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff334155));
+    historyToggle.setColour(juce::TextButton::textColourOffId, textColour);
 }
 
 void MixAnalysisPanel::paint(juce::Graphics& g)
@@ -141,64 +196,79 @@ void MixAnalysisPanel::paint(juce::Graphics& g)
 
 void MixAnalysisPanel::resized()
 {
-    auto bounds = getLocalBounds().reduced(20);
+    auto bounds = getLocalBounds().reduced(15);
 
-    auto dropZone = bounds.removeFromTop(80);
-    dropZoneLabel.setBounds(dropZone.reduced(10));
+    auto dropZone = bounds.removeFromTop(55);
+    dropZoneLabel.setBounds(dropZone.reduced(8));
 
-    bounds.removeFromTop(10);
+    bounds.removeFromTop(6);
 
-    auto buttonRow = bounds.removeFromTop(35);
+    auto buttonRow = bounds.removeFromTop(28);
     browseButton.setBounds(buttonRow.removeFromLeft(buttonRow.getWidth() / 2 - 5));
     buttonRow.removeFromLeft(10);
     analyzeButton.setBounds(buttonRow);
 
-    bounds.removeFromTop(20);
+    bounds.removeFromTop(10);
 
-    auto metersArea = bounds.removeFromTop(120);
+    auto metersArea = bounds.removeFromTop(90);
 
-    auto loudnessRow = metersArea.removeFromTop(35);
-    loudnessLabel.setBounds(loudnessRow.removeFromLeft(120));
-    loudnessValue.setBounds(loudnessRow.removeFromRight(100));
-    loudnessMeter.setBounds(loudnessRow.reduced(5, 5));
+    auto loudnessRow = metersArea.removeFromTop(26);
+    loudnessLabel.setBounds(loudnessRow.removeFromLeft(100));
+    loudnessValue.setBounds(loudnessRow.removeFromRight(80));
+    loudnessMeter.setBounds(loudnessRow.reduced(4, 3));
 
-    metersArea.removeFromTop(5);
+    metersArea.removeFromTop(4);
 
-    auto drRow = metersArea.removeFromTop(35);
-    dynamicRangeLabel.setBounds(drRow.removeFromLeft(120));
-    dynamicRangeValue.setBounds(drRow.removeFromRight(100));
-    dynamicRangeMeter.setBounds(drRow.reduced(5, 5));
+    auto drRow = metersArea.removeFromTop(26);
+    dynamicRangeLabel.setBounds(drRow.removeFromLeft(100));
+    dynamicRangeValue.setBounds(drRow.removeFromRight(80));
+    dynamicRangeMeter.setBounds(drRow.reduced(4, 3));
 
-    metersArea.removeFromTop(5);
+    metersArea.removeFromTop(4);
 
-    auto swRow = metersArea.removeFromTop(35);
-    stereoWidthLabel.setBounds(swRow.removeFromLeft(120));
-    stereoWidthValue.setBounds(swRow.removeFromRight(100));
-    stereoWidthMeter.setBounds(swRow.reduced(5, 5));
+    auto swRow = metersArea.removeFromTop(26);
+    stereoWidthLabel.setBounds(swRow.removeFromLeft(100));
+    stereoWidthValue.setBounds(swRow.removeFromRight(80));
+    stereoWidthMeter.setBounds(swRow.reduced(4, 3));
 
-    bounds.removeFromTop(15);
+    bounds.removeFromTop(8);
 
-    enhancementsLabel.setBounds(bounds.removeFromTop(25));
-    bounds.removeFromTop(5);
+    enhancementsLabel.setBounds(bounds.removeFromTop(20));
+    bounds.removeFromTop(3);
 
-    auto toggleRow = bounds.removeFromTop(30);
+    auto toggleRow = bounds.removeFromTop(22);
     int toggleWidth = toggleRow.getWidth() / 3;
     eqToggle.setBounds(toggleRow.removeFromLeft(toggleWidth));
     compressionToggle.setBounds(toggleRow.removeFromLeft(toggleWidth));
     stereoToggle.setBounds(toggleRow);
 
-    bounds.removeFromTop(15);
+    bounds.removeFromTop(8);
 
-    auto actionRow = bounds.removeFromTop(35);
+    auto actionRow = bounds.removeFromTop(28);
     applyButton.setBounds(actionRow.removeFromLeft(actionRow.getWidth() / 2 - 5));
     actionRow.removeFromLeft(10);
     downloadButton.setBounds(actionRow);
 
-    bounds.removeFromTop(10);
+    bounds.removeFromTop(6);
 
-    progressBar.setBounds(bounds.removeFromTop(20));
-    bounds.removeFromTop(10);
-    statusLabel.setBounds(bounds.removeFromTop(30));
+    progressBar.setBounds(bounds.removeFromTop(14));
+    bounds.removeFromTop(4);
+    statusLabel.setBounds(bounds.removeFromTop(20));
+
+    bounds.removeFromTop(8);
+
+    historyToggle.setBounds(bounds.removeFromTop(28));
+
+    if (historyExpanded)
+    {
+        bounds.removeFromTop(5);
+
+        auto historyButtonRow = bounds.removeFromBottom(30);
+        useHistoryButton.setBounds(historyButtonRow);
+
+        bounds.removeFromBottom(5);
+        historyList.setBounds(bounds);
+    }
 }
 
 bool MixAnalysisPanel::isInterestedInFileDrag(const juce::StringArray& files)
@@ -395,6 +465,7 @@ void MixAnalysisPanel::pollProcessingStatus()
                 applyButton.setEnabled(true);
                 downloadButton.setEnabled(true);
                 statusLabel.setText("Processing complete! Click Download to save.", juce::dontSendNotification);
+                saveToHistory();
             }
             else if (!result.success && result.error.isNotEmpty())
             {
@@ -410,4 +481,176 @@ void MixAnalysisPanel::pollProcessingStatus()
                 statusLabel.setText("Processing... " + juce::String(static_cast<int>(progress * 100)) + "%", juce::dontSendNotification);
             }
         });
+}
+
+void MixAnalysisPanel::saveToHistory()
+{
+    HistoryItem item;
+    item.id = juce::Uuid().toString();
+    item.type = HistoryItemType::MixAnalysis;
+    item.timestamp = juce::Time::getCurrentTime();
+    item.sourceFileName = selectedFile.getFileName();
+    item.loudness = currentResult.loudness;
+    item.dynamicRange = currentResult.dynamicRange;
+    item.stereoWidth = currentResult.stereoWidth;
+    item.mixOutputUrl = processedAudioUrl;
+
+    audioProcessor.getHistoryManager().addItem(item);
+    refreshHistoryList();
+}
+
+void MixAnalysisPanel::refreshHistoryList()
+{
+    std::vector<HistoryItem> audioItems;
+    auto& historyManager = audioProcessor.getHistoryManager();
+
+    for (const auto& item : historyManager.getItemsByType(HistoryItemType::Generation))
+    {
+        if (item.outputUrl.isNotEmpty())
+            audioItems.push_back(item);
+    }
+
+    for (const auto& item : historyManager.getItemsByType(HistoryItemType::StemSeparation))
+    {
+        audioItems.push_back(item);
+    }
+
+    std::sort(audioItems.begin(), audioItems.end(),
+        [](const HistoryItem& a, const HistoryItem& b) {
+            return a.timestamp > b.timestamp;
+        });
+
+    historyModel.setItems(audioItems);
+    historyList.updateContent();
+    historyList.repaint();
+}
+
+void MixAnalysisPanel::onUseHistoryClicked()
+{
+    int selectedRow = historyList.getSelectedRow();
+    const auto* item = historyModel.getItem(selectedRow);
+    if (item == nullptr)
+        return;
+
+    if (item->type == HistoryItemType::Generation && item->outputUrl.isNotEmpty())
+    {
+        statusLabel.setText("Loading audio from history...", juce::dontSendNotification);
+
+        auto tempFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
+            .getChildFile("mix_" + juce::Uuid().toString() + ".wav");
+
+        juce::URL audioUrl(item->outputUrl);
+        auto inputStream = audioUrl.createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress));
+
+        if (inputStream != nullptr)
+        {
+            juce::FileOutputStream outputStream(tempFile);
+            if (outputStream.openedOk())
+            {
+                outputStream.writeFromInputStream(*inputStream, -1);
+                outputStream.flush();
+
+                selectedFile = tempFile;
+                dropZoneLabel.setText("From history: " + item->prompt.substring(0, 25) + "...", juce::dontSendNotification);
+                analyzeButton.setEnabled(true);
+                statusLabel.setText("Ready to analyze", juce::dontSendNotification);
+            }
+            else
+            {
+                statusLabel.setText("Error: Could not save temp file", juce::dontSendNotification);
+            }
+        }
+        else
+        {
+            statusLabel.setText("Error: Could not fetch audio", juce::dontSendNotification);
+        }
+    }
+    else if (item->type == HistoryItemType::StemSeparation)
+    {
+        juce::StringArray stemUrls;
+        juce::StringArray stemNames;
+
+        if (item->vocalsUrl.isNotEmpty()) { stemUrls.add(item->vocalsUrl); stemNames.add("Vocals"); }
+        if (item->drumsUrl.isNotEmpty()) { stemUrls.add(item->drumsUrl); stemNames.add("Drums"); }
+        if (item->bassUrl.isNotEmpty()) { stemUrls.add(item->bassUrl); stemNames.add("Bass"); }
+        if (item->otherUrl.isNotEmpty()) { stemUrls.add(item->otherUrl); stemNames.add("Other"); }
+
+        if (stemUrls.isEmpty())
+        {
+            statusLabel.setText("No stems available in this item", juce::dontSendNotification);
+            return;
+        }
+
+        auto menu = juce::PopupMenu();
+        for (int i = 0; i < stemUrls.size(); ++i)
+        {
+            menu.addItem(i + 1, stemNames[i]);
+        }
+
+        auto stemUrlsCopy = stemUrls;
+        auto stemNamesCopy = stemNames;
+        menu.showMenuAsync(juce::PopupMenu::Options(),
+            [this, stemUrlsCopy, stemNamesCopy](int result)
+            {
+                if (result > 0 && result <= stemUrlsCopy.size())
+                {
+                    auto stemUrl = stemUrlsCopy[result - 1];
+                    auto stemName = stemNamesCopy[result - 1];
+
+                    statusLabel.setText("Loading " + stemName + " stem...", juce::dontSendNotification);
+
+                    auto tempFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                        .getChildFile("mix_stem_" + juce::Uuid().toString() + ".wav");
+
+                    juce::URL audioUrl(stemUrl);
+                    auto inputStream = audioUrl.createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress));
+
+                    if (inputStream != nullptr)
+                    {
+                        juce::FileOutputStream outputStream(tempFile);
+                        if (outputStream.openedOk())
+                        {
+                            outputStream.writeFromInputStream(*inputStream, -1);
+                            outputStream.flush();
+
+                            selectedFile = tempFile;
+                            dropZoneLabel.setText("Stem: " + stemName, juce::dontSendNotification);
+                            analyzeButton.setEnabled(true);
+                            statusLabel.setText("Ready to analyze " + stemName + " stem", juce::dontSendNotification);
+                        }
+                        else
+                        {
+                            statusLabel.setText("Error: Could not save temp file", juce::dontSendNotification);
+                        }
+                    }
+                    else
+                    {
+                        statusLabel.setText("Error: Could not fetch stem", juce::dontSendNotification);
+                    }
+                }
+            });
+    }
+}
+
+void MixAnalysisPanel::loadFromHistory(const HistoryItem& item)
+{
+    if (item.type != HistoryItemType::MixAnalysis)
+        return;
+
+    currentResult.loudness = item.loudness;
+    currentResult.dynamicRange = item.dynamicRange;
+    currentResult.stereoWidth = item.stereoWidth;
+    processedAudioUrl = item.mixOutputUrl;
+
+    updateMeters(currentResult);
+
+    dropZoneLabel.setText("Loaded: " + item.sourceFileName, juce::dontSendNotification);
+    applyButton.setEnabled(true);
+
+    if (processedAudioUrl.isNotEmpty())
+    {
+        downloadButton.setEnabled(true);
+    }
+
+    statusLabel.setText("Mix loaded from history", juce::dontSendNotification);
 }

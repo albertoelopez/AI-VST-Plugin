@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "ApiClient.h"
+#include "HistoryManager.h"
 
 class AIVSTAudioProcessor : public juce::AudioProcessor,
                             public juce::ValueTree::Listener
@@ -40,6 +41,7 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     ApiClient& getApiClient() { return apiClient; }
+    HistoryManager& getHistoryManager() { return historyManager; }
 
     juce::AudioBuffer<float>& getRecordedBuffer() { return recordedBuffer; }
     bool isRecording() const { return recording; }
@@ -54,6 +56,7 @@ public:
 
 private:
     ApiClient apiClient;
+    HistoryManager historyManager;
 
     juce::AudioBuffer<float> recordedBuffer;
     juce::AudioBuffer<float> generatedBuffer;
