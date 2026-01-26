@@ -343,8 +343,8 @@ def apply_eq_optimization(waveform: torch.Tensor, sr: int) -> torch.Tensor:
     from torchaudio.functional import highpass_biquad, lowpass_biquad, bass_biquad, treble_biquad
     processed = highpass_biquad(waveform, sr, 30.0)
     processed = lowpass_biquad(processed, sr, 18000.0)
-    processed = bass_biquad(processed, sr, 100.0, gain=1.5)
-    processed = treble_biquad(processed, sr, 8000.0, gain=2.0)
+    processed = bass_biquad(processed, sr, gain=1.5, central_freq=100.0)
+    processed = treble_biquad(processed, sr, gain=2.0, central_freq=8000.0)
     return processed
 
 

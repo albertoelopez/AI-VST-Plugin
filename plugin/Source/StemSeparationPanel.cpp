@@ -1,11 +1,40 @@
 #include "StemSeparationPanel.h"
 #include <vector>
 
+void StemHistoryModel::paintListBoxItem(int row, juce::Graphics& g, int w, int h, bool selected)
+{
+    if (row < 0 || row >= static_cast<int>(items.size()))
+        return;
+
+    const auto& item = items[static_cast<size_t>(row)];
+
+    if (selected)
+        g.fillAll(juce::Colour(0xff6366f1).withAlpha(0.3f));
+    else
+        g.fillAll(juce::Colour(0xff1a1a2e));
+
+    g.setColour(juce::Colour(0xff22d3ee));
+    g.setFont(juce::Font(10.0f));
+    g.drawText(item.getTypeString().toUpperCase(), 5, 2, w - 10, 12, juce::Justification::left);
+
+    g.setColour(juce::Colour(0xfff8fafc));
+    g.setFont(juce::Font(11.0f));
+    juce::String displayText = item.type == HistoryItemType::Generation
+        ? item.prompt.substring(0, 30) + (item.prompt.length() > 30 ? "..." : "")
+        : item.sourceFileName;
+    g.drawText(displayText, 5, 14, w - 10, 14, juce::Justification::left);
+
+    g.setColour(juce::Colour(0xff64748b));
+    g.setFont(juce::Font(9.0f));
+    g.drawText(item.timestamp.formatted("%m/%d %H:%M"), 5, h - 14, w - 10, 12, juce::Justification::left);
+}
+
 StemSeparationPanel::StemSeparationPanel(AIVSTAudioProcessor& processor)
     : audioProcessor(processor)
 {
     setupUI();
     applyDarkTheme();
+    refreshHistoryList();
 }
 
 StemSeparationPanel::~StemSeparationPanel()
@@ -20,9 +49,6 @@ void StemSeparationPanel::setupUI()
 
     browseButton.onClick = [this]() { onBrowseClicked(); };
     addAndMakeVisible(browseButton);
-
-    recordButton.onClick = [this]() { onRecordClicked(); };
-    addAndMakeVisible(recordButton);
 
     separateButton.onClick = [this]() { onSeparateClicked(); };
     separateButton.setEnabled(false);
@@ -74,6 +100,29 @@ void StemSeparationPanel::setupUI()
 
     progressBar.setPercentageDisplay(true);
     addAndMakeVisible(progressBar);
+
+    historyToggle.onClick = [this]() {
+        historyExpanded = !historyExpanded;
+        historyToggle.setButtonText(historyExpanded ? "▼ Audio History" : "▶ Audio History");
+        if (historyExpanded)
+            refreshHistoryList();
+        historyList.setVisible(historyExpanded);
+        useHistoryButton.setVisible(historyExpanded);
+        resized();
+    };
+    addAndMakeVisible(historyToggle);
+
+    historyList.setModel(&historyModel);
+    historyList.setRowHeight(42);
+    historyList.setColour(juce::ListBox::backgroundColourId, juce::Colour(0xff1a1a2e));
+    historyList.setColour(juce::ListBox::outlineColourId, juce::Colour(0xff2a2a4a));
+    historyList.setVisible(false);
+    addAndMakeVisible(historyList);
+
+    useHistoryButton.onClick = [this]() { onUseHistoryClicked(); };
+    useHistoryButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff8b5cf6));
+    useHistoryButton.setVisible(false);
+    addAndMakeVisible(useHistoryButton);
 }
 
 void StemSeparationPanel::applyDarkTheme()
@@ -97,6 +146,9 @@ void StemSeparationPanel::applyDarkTheme()
 
     separateButton.setColour(juce::TextButton::buttonColourId, primaryColour);
     exportButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff10b981));
+
+    historyToggle.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff334155));
+    historyToggle.setColour(juce::TextButton::textColourOffId, textColour);
 }
 
 void StemSeparationPanel::paint(juce::Graphics& g)
@@ -135,31 +187,30 @@ void StemSeparationPanel::paint(juce::Graphics& g)
 
 void StemSeparationPanel::resized()
 {
-    auto bounds = getLocalBounds().reduced(20);
+    auto bounds = getLocalBounds().reduced(15);
 
-    auto dropZone = bounds.removeFromTop(100);
-    dropZoneLabel.setBounds(dropZone.reduced(10));
+    auto dropZone = bounds.removeFromTop(60);
+    dropZoneLabel.setBounds(dropZone.reduced(8));
 
-    bounds.removeFromTop(10);
+    bounds.removeFromTop(8);
 
-    auto buttonRow = bounds.removeFromTop(35);
-    int buttonWidth = (buttonRow.getWidth() - 20) / 3;
+    auto buttonRow = bounds.removeFromTop(30);
+    int buttonWidth = (buttonRow.getWidth() - 10) / 2;
     browseButton.setBounds(buttonRow.removeFromLeft(buttonWidth));
-    buttonRow.removeFromLeft(10);
-    recordButton.setBounds(buttonRow.removeFromLeft(buttonWidth));
     buttonRow.removeFromLeft(10);
     separateButton.setBounds(buttonRow);
 
-    bounds.removeFromTop(20);
+    bounds.removeFromTop(10);
 
-    auto stemArea = bounds.removeFromTop(200);
+    auto stemArea = bounds.removeFromTop(100);
     int stemWidth = stemArea.getWidth() / 5;
 
     auto setupStemColumn = [&](juce::ToggleButton& toggle, juce::Slider& slider, int index)
     {
+        juce::ignoreUnused(index);
         auto col = stemArea.removeFromLeft(stemWidth);
-        toggle.setBounds(col.removeFromTop(30));
-        slider.setBounds(col.reduced(10, 5));
+        toggle.setBounds(col.removeFromTop(22));
+        slider.setBounds(col.reduced(8, 2));
     };
 
     setupStemColumn(vocalsToggle, vocalsSlider, 0);
@@ -168,25 +219,40 @@ void StemSeparationPanel::resized()
     setupStemColumn(melodyToggle, melodySlider, 3);
     setupStemColumn(otherToggle, otherSlider, 4);
 
-    bounds.removeFromTop(10);
+    bounds.removeFromTop(6);
 
-    exportOptionsLabel.setBounds(bounds.removeFromTop(20));
-    bounds.removeFromTop(5);
+    exportOptionsLabel.setBounds(bounds.removeFromTop(18));
+    bounds.removeFromTop(3);
 
-    auto exportRow = bounds.removeFromTop(25);
-    exportWavToggle.setBounds(exportRow.removeFromLeft(120));
-    exportRow.removeFromLeft(20);
-    exportMidiToggle.setBounds(exportRow.removeFromLeft(120));
+    auto exportRow = bounds.removeFromTop(22);
+    exportWavToggle.setBounds(exportRow.removeFromLeft(100));
+    exportRow.removeFromLeft(15);
+    exportMidiToggle.setBounds(exportRow.removeFromLeft(100));
 
-    bounds.removeFromTop(10);
+    bounds.removeFromTop(8);
 
-    exportButton.setBounds(bounds.removeFromTop(35));
+    exportButton.setBounds(bounds.removeFromTop(28));
 
-    bounds.removeFromTop(10);
+    bounds.removeFromTop(6);
 
-    progressBar.setBounds(bounds.removeFromTop(20));
-    bounds.removeFromTop(10);
-    statusLabel.setBounds(bounds.removeFromTop(30));
+    progressBar.setBounds(bounds.removeFromTop(16));
+    bounds.removeFromTop(4);
+    statusLabel.setBounds(bounds.removeFromTop(22));
+
+    bounds.removeFromTop(8);
+
+    historyToggle.setBounds(bounds.removeFromTop(28));
+
+    if (historyExpanded)
+    {
+        bounds.removeFromTop(5);
+
+        auto historyButtonRow = bounds.removeFromBottom(30);
+        useHistoryButton.setBounds(historyButtonRow);
+
+        bounds.removeFromBottom(5);
+        historyList.setBounds(bounds);
+    }
 }
 
 bool StemSeparationPanel::isInterestedInFileDrag(const juce::StringArray& files)
@@ -243,35 +309,6 @@ void StemSeparationPanel::onBrowseClicked()
                 separateButton.setEnabled(true);
             }
         });
-}
-
-void StemSeparationPanel::onRecordClicked()
-{
-    auto& recordedBuffer = audioProcessor.getRecordedBuffer();
-    if (recordedBuffer.getNumSamples() > 0)
-    {
-        auto tempFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                            .getChildFile("recorded_audio.wav");
-
-        juce::WavAudioFormat format;
-        std::unique_ptr<juce::AudioFormatWriter> writer(
-            format.createWriterFor(new juce::FileOutputStream(tempFile),
-                                   44100.0, recordedBuffer.getNumChannels(), 16, {}, 0));
-
-        if (writer != nullptr)
-        {
-            writer->writeFromAudioSampleBuffer(recordedBuffer, 0, recordedBuffer.getNumSamples());
-            writer.reset();
-
-            selectedFile = tempFile;
-            dropZoneLabel.setText("Using recorded audio", juce::dontSendNotification);
-            separateButton.setEnabled(true);
-        }
-    }
-    else
-    {
-        statusLabel.setText("No recorded audio available", juce::dontSendNotification);
-    }
 }
 
 void StemSeparationPanel::onSeparateClicked()
@@ -426,6 +463,7 @@ void StemSeparationPanel::pollSeparationStatus()
                 separateButton.setEnabled(true);
                 exportButton.setEnabled(true);
                 statusLabel.setText("Separation complete!", juce::dontSendNotification);
+                saveToHistory();
             }
             else if (!result.success)
             {
@@ -441,4 +479,95 @@ void StemSeparationPanel::pollSeparationStatus()
                 statusLabel.setText("Processing...", juce::dontSendNotification);
             }
         });
+}
+
+void StemSeparationPanel::saveToHistory()
+{
+    HistoryItem item;
+    item.id = juce::Uuid().toString();
+    item.type = HistoryItemType::StemSeparation;
+    item.timestamp = juce::Time::getCurrentTime();
+    item.sourceFileName = selectedFile.getFileName();
+    item.vocalsUrl = currentResult.vocalsUrl;
+    item.drumsUrl = currentResult.drumsUrl;
+    item.bassUrl = currentResult.bassUrl;
+    item.otherUrl = currentResult.otherUrl;
+    item.vocalsMidiUrl = currentResult.vocalsMidiUrl;
+    item.bassMidiUrl = currentResult.bassMidiUrl;
+    item.otherMidiUrl = currentResult.otherMidiUrl;
+
+    audioProcessor.getHistoryManager().addItem(item);
+    refreshHistoryList();
+}
+
+void StemSeparationPanel::loadFromHistory(const HistoryItem& item)
+{
+    if (item.type != HistoryItemType::StemSeparation)
+        return;
+
+    currentResult.vocalsUrl = item.vocalsUrl;
+    currentResult.drumsUrl = item.drumsUrl;
+    currentResult.bassUrl = item.bassUrl;
+    currentResult.otherUrl = item.otherUrl;
+    currentResult.vocalsMidiUrl = item.vocalsMidiUrl;
+    currentResult.bassMidiUrl = item.bassMidiUrl;
+    currentResult.otherMidiUrl = item.otherMidiUrl;
+
+    dropZoneLabel.setText("Loaded: " + item.sourceFileName, juce::dontSendNotification);
+    exportButton.setEnabled(true);
+    statusLabel.setText("Stems loaded from history", juce::dontSendNotification);
+}
+
+void StemSeparationPanel::refreshHistoryList()
+{
+    auto allItems = audioProcessor.getHistoryManager().getAllItems();
+    std::vector<HistoryItem> audioItems;
+
+    for (const auto& item : allItems)
+    {
+        if (item.type == HistoryItemType::Generation && item.outputUrl.isNotEmpty())
+            audioItems.push_back(item);
+        else if (item.type == HistoryItemType::StemSeparation)
+            audioItems.push_back(item);
+    }
+
+    historyModel.setItems(audioItems);
+    historyList.updateContent();
+    historyList.repaint();
+}
+
+void StemSeparationPanel::onUseHistoryClicked()
+{
+    int selectedRow = historyList.getSelectedRow();
+    const auto* item = historyModel.getItem(selectedRow);
+    if (item == nullptr)
+        return;
+
+    if (item->type == HistoryItemType::Generation && item->outputUrl.isNotEmpty())
+    {
+        auto tempFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                            .getChildFile("history_audio_" + item->id + ".wav");
+
+        statusLabel.setText("Downloading audio from history...", juce::dontSendNotification);
+
+        audioProcessor.getApiClient().downloadFile(item->outputUrl, tempFile,
+            [this, tempFile](bool success)
+            {
+                if (success && tempFile.existsAsFile())
+                {
+                    selectedFile = tempFile;
+                    dropZoneLabel.setText("Selected: " + tempFile.getFileName(), juce::dontSendNotification);
+                    separateButton.setEnabled(true);
+                    statusLabel.setText("Audio loaded - ready to separate", juce::dontSendNotification);
+                }
+                else
+                {
+                    statusLabel.setText("Failed to download audio", juce::dontSendNotification);
+                }
+            });
+    }
+    else if (item->type == HistoryItemType::StemSeparation)
+    {
+        loadFromHistory(*item);
+    }
 }

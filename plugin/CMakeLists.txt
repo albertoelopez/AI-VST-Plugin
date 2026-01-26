@@ -37,6 +37,8 @@ target_sources(AIVST
         Source/MixAnalysisPanel.h
         Source/CustomLookAndFeel.cpp
         Source/CustomLookAndFeel.h
+        Source/HistoryManager.cpp
+        Source/HistoryManager.h
 )
 
 target_compile_definitions(AIVST

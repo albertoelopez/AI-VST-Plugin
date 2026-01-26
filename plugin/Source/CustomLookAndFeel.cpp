@@ -101,39 +101,94 @@ void CustomLookAndFeel::drawLinearSlider(juce::Graphics& g,
                                           juce::Slider::SliderStyle style,
                                           juce::Slider& slider)
 {
-    juce::ignoreUnused(minSliderPos, maxSliderPos, style);
+    juce::ignoreUnused(minSliderPos, maxSliderPos);
 
-    auto trackBounds = juce::Rectangle<float>(static_cast<float>(x), static_cast<float>(y),
-                                               static_cast<float>(width), static_cast<float>(height));
-    auto cornerSize = static_cast<float>(height) / 2.0f;
+    auto isVertical = style == juce::Slider::LinearVertical || style == juce::Slider::LinearBarVertical;
 
-    g.setColour(surfaceColour);
-    g.fillRoundedRectangle(trackBounds, cornerSize);
-
-    g.setColour(surfaceColour.brighter(0.2f));
-    g.drawRoundedRectangle(trackBounds, cornerSize, 1.0f);
-
-    auto fillWidth = sliderPos - static_cast<float>(x);
-    if (fillWidth > 0)
+    if (isVertical)
     {
-        auto fillBounds = trackBounds.withWidth(fillWidth);
+        auto trackWidth = 8.0f;
+        auto trackX = static_cast<float>(x) + (static_cast<float>(width) - trackWidth) * 0.5f;
+        auto trackBounds = juce::Rectangle<float>(trackX, static_cast<float>(y),
+                                                   trackWidth, static_cast<float>(height));
 
-        auto gradient = juce::ColourGradient(
-            primaryColour, fillBounds.getX(), fillBounds.getY(),
-            secondaryColour, fillBounds.getRight(), fillBounds.getY(),
+        g.setColour(surfaceColour.darker(0.3f));
+        g.fillRoundedRectangle(trackBounds, trackWidth * 0.5f);
+
+        g.setColour(surfaceColour.brighter(0.1f));
+        g.drawRoundedRectangle(trackBounds, trackWidth * 0.5f, 1.0f);
+
+        auto fillHeight = static_cast<float>(y) + static_cast<float>(height) - sliderPos;
+        if (fillHeight > 0)
+        {
+            auto fillBounds = juce::Rectangle<float>(trackX, sliderPos, trackWidth, fillHeight);
+
+            auto gradient = juce::ColourGradient(
+                accentColour, fillBounds.getX(), fillBounds.getBottom(),
+                primaryColour, fillBounds.getX(), fillBounds.getY(),
+                false);
+
+            g.setGradientFill(gradient);
+            g.fillRoundedRectangle(fillBounds, trackWidth * 0.5f);
+
+            g.setColour(juce::Colours::white.withAlpha(0.15f));
+            g.fillRoundedRectangle(fillBounds.withWidth(trackWidth * 0.4f).withX(trackX + trackWidth * 0.1f), trackWidth * 0.2f);
+        }
+
+        auto thumbWidth = 24.0f;
+        auto thumbHeight = 12.0f;
+        auto thumbX = static_cast<float>(x) + (static_cast<float>(width) - thumbWidth) * 0.5f;
+        auto thumbY = sliderPos - thumbHeight * 0.5f;
+        auto thumbBounds = juce::Rectangle<float>(thumbX, thumbY, thumbWidth, thumbHeight);
+
+        auto thumbGradient = juce::ColourGradient(
+            surfaceColour.brighter(0.4f), thumbBounds.getX(), thumbBounds.getY(),
+            surfaceColour.brighter(0.1f), thumbBounds.getX(), thumbBounds.getBottom(),
             false);
 
-        g.setGradientFill(gradient);
-        g.fillRoundedRectangle(fillBounds, cornerSize);
+        g.setGradientFill(thumbGradient);
+        g.fillRoundedRectangle(thumbBounds, 4.0f);
 
-        g.setColour(juce::Colours::white.withAlpha(0.3f));
-        g.fillRoundedRectangle(fillBounds.reduced(0, fillBounds.getHeight() * 0.5f), cornerSize);
+        g.setColour(accentColour.withAlpha(0.8f));
+        g.drawRoundedRectangle(thumbBounds, 4.0f, 1.5f);
+
+        g.setColour(textColour.withAlpha(0.5f));
+        g.fillRoundedRectangle(thumbBounds.reduced(thumbWidth * 0.3f, 3.0f), 1.0f);
+    }
+    else
+    {
+        auto trackBounds = juce::Rectangle<float>(static_cast<float>(x), static_cast<float>(y),
+                                                   static_cast<float>(width), static_cast<float>(height));
+        auto cornerSize = static_cast<float>(height) / 2.0f;
+
+        g.setColour(surfaceColour);
+        g.fillRoundedRectangle(trackBounds, cornerSize);
+
+        g.setColour(surfaceColour.brighter(0.2f));
+        g.drawRoundedRectangle(trackBounds, cornerSize, 1.0f);
+
+        auto fillWidth = sliderPos - static_cast<float>(x);
+        if (fillWidth > 0)
+        {
+            auto fillBounds = trackBounds.withWidth(fillWidth);
+
+            auto gradient = juce::ColourGradient(
+                primaryColour, fillBounds.getX(), fillBounds.getY(),
+                secondaryColour, fillBounds.getRight(), fillBounds.getY(),
+                false);
+
+            g.setGradientFill(gradient);
+            g.fillRoundedRectangle(fillBounds, cornerSize);
+
+            g.setColour(juce::Colours::white.withAlpha(0.3f));
+            g.fillRoundedRectangle(fillBounds.reduced(0, fillBounds.getHeight() * 0.5f), cornerSize);
+        }
     }
 
     if (!slider.isEnabled())
     {
         g.setColour(juce::Colours::black.withAlpha(0.5f));
-        g.fillRoundedRectangle(trackBounds, cornerSize);
+        g.fillRect(x, y, width, height);
     }
 }
 
@@ -329,4 +384,125 @@ void CustomLookAndFeel::drawToggleButton(juce::Graphics& g,
     g.setColour(button.findColour(juce::ToggleButton::textColourId));
     g.setFont(juce::Font(13.0f));
     g.drawText(button.getButtonText(), bounds.reduced(4.0f, 0), juce::Justification::centredLeft, true);
+}
+
+void CustomLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, bool isButtonDown,
+                                      int buttonX, int buttonY, int buttonW, int buttonH,
+                                      juce::ComboBox& box)
+{
+    juce::ignoreUnused(buttonX, buttonY, buttonW, buttonH);
+
+    auto bounds = juce::Rectangle<float>(0, 0, static_cast<float>(width), static_cast<float>(height));
+    auto cornerSize = 8.0f;
+
+    auto baseColour = surfaceColour;
+    if (isButtonDown)
+        baseColour = baseColour.brighter(0.1f);
+    else if (box.isMouseOver())
+        baseColour = baseColour.brighter(0.05f);
+
+    auto gradient = juce::ColourGradient(
+        baseColour.brighter(0.1f), bounds.getX(), bounds.getY(),
+        baseColour.darker(0.05f), bounds.getX(), bounds.getBottom(),
+        false);
+
+    g.setGradientFill(gradient);
+    g.fillRoundedRectangle(bounds, cornerSize);
+
+    g.setColour(surfaceColour.brighter(0.3f));
+    g.drawRoundedRectangle(bounds.reduced(0.5f), cornerSize, 1.0f);
+
+    if (box.isMouseOver() && !isButtonDown)
+    {
+        g.setColour(accentColour.withAlpha(0.3f));
+        g.drawRoundedRectangle(bounds.reduced(0.5f), cornerSize, 1.5f);
+    }
+
+    auto arrowZone = juce::Rectangle<float>(static_cast<float>(width) - 25.0f, 0.0f, 20.0f, static_cast<float>(height));
+    juce::Path arrow;
+    auto arrowSize = 6.0f;
+    auto arrowX = arrowZone.getCentreX();
+    auto arrowY = arrowZone.getCentreY();
+
+    arrow.addTriangle(arrowX - arrowSize, arrowY - arrowSize * 0.5f,
+                      arrowX + arrowSize, arrowY - arrowSize * 0.5f,
+                      arrowX, arrowY + arrowSize * 0.5f);
+
+    g.setColour(box.isEnabled() ? accentColour : dimTextColour);
+    g.fillPath(arrow);
+}
+
+void CustomLookAndFeel::drawPopupMenuBackground(juce::Graphics& g, int width, int height)
+{
+    auto bounds = juce::Rectangle<float>(0, 0, static_cast<float>(width), static_cast<float>(height));
+
+    g.setColour(surfaceColour.darker(0.2f));
+    g.fillRoundedRectangle(bounds, 8.0f);
+
+    g.setColour(surfaceColour.brighter(0.2f));
+    g.drawRoundedRectangle(bounds.reduced(0.5f), 8.0f, 1.0f);
+}
+
+void CustomLookAndFeel::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area,
+                                           bool isSeparator, bool isActive, bool isHighlighted,
+                                           bool isTicked, bool hasSubMenu,
+                                           const juce::String& text, const juce::String& shortcutKeyText,
+                                           const juce::Drawable* icon, const juce::Colour* textColourPtr)
+{
+    juce::ignoreUnused(shortcutKeyText, icon, textColourPtr, hasSubMenu);
+
+    if (isSeparator)
+    {
+        auto separatorArea = area.reduced(5, 0).withHeight(1).withCentre(area.getCentre());
+        g.setColour(surfaceColour.brighter(0.2f));
+        g.fillRect(separatorArea);
+        return;
+    }
+
+    auto bounds = area.toFloat().reduced(4.0f, 2.0f);
+
+    if (isHighlighted && isActive)
+    {
+        auto gradient = juce::ColourGradient(
+            primaryColour.withAlpha(0.3f), bounds.getX(), bounds.getY(),
+            secondaryColour.withAlpha(0.2f), bounds.getRight(), bounds.getY(),
+            false);
+        g.setGradientFill(gradient);
+        g.fillRoundedRectangle(bounds, 6.0f);
+    }
+
+    auto textBounds = area.reduced(12, 0);
+
+    if (isTicked)
+    {
+        auto tickBounds = textBounds.removeFromLeft(20).toFloat().reduced(2.0f);
+        g.setColour(accentColour);
+        juce::Path checkPath;
+        checkPath.startNewSubPath(tickBounds.getX() + 2, tickBounds.getCentreY());
+        checkPath.lineTo(tickBounds.getCentreX(), tickBounds.getBottom() - 4);
+        checkPath.lineTo(tickBounds.getRight() - 2, tickBounds.getY() + 4);
+        g.strokePath(checkPath, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    g.setColour(isActive ? textColour : dimTextColour);
+    g.setFont(juce::Font(14.0f));
+    g.drawText(text, textBounds, juce::Justification::centredLeft, true);
+}
+
+juce::Font CustomLookAndFeel::getComboBoxFont(juce::ComboBox& box)
+{
+    juce::ignoreUnused(box);
+    return juce::Font(14.0f);
+}
+
+juce::Font CustomLookAndFeel::getPopupMenuFont()
+{
+    return juce::Font(14.0f);
+}
+
+void CustomLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& label)
+{
+    label.setBounds(10, 0, box.getWidth() - 30, box.getHeight());
+    label.setFont(getComboBoxFont(box));
+    label.setColour(juce::Label::textColourId, textColour);
 }

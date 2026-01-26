@@ -2,6 +2,18 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
+#include "HistoryManager.h"
+
+class MixHistoryModel : public juce::ListBoxModel
+{
+public:
+    void setItems(const std::vector<HistoryItem>& newItems) { items = newItems; }
+    int getNumRows() override { return static_cast<int>(items.size()); }
+    void paintListBoxItem(int row, juce::Graphics& g, int w, int h, bool selected) override;
+    const HistoryItem* getItem(int row) const { return row >= 0 && row < static_cast<int>(items.size()) ? &items[static_cast<size_t>(row)] : nullptr; }
+private:
+    std::vector<HistoryItem> items;
+};
 
 class MixAnalysisPanel : public juce::Component,
                          public juce::FileDragAndDropTarget,
@@ -17,12 +29,14 @@ public:
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
     void filesDropped(const juce::StringArray& files, int x, int y) override;
 
+    void loadFromHistory(const HistoryItem& item);
+
 private:
     AIVSTAudioProcessor& audioProcessor;
 
-    juce::Label dropZoneLabel{"dropZone", "Drop audio file here or click to browse"};
+    juce::Label dropZoneLabel{"dropZone", "Drop audio or select from history"};
     juce::TextButton browseButton{"Browse..."};
-    juce::TextButton analyzeButton{"Analyze Mix"};
+    juce::TextButton analyzeButton{"Analyze"};
 
     juce::Label loudnessLabel{"loudness", "Loudness:"};
     juce::Label loudnessValue;
@@ -57,6 +71,12 @@ private:
 
     MixAnalysisResult currentResult;
 
+    juce::TextButton historyToggle{"▶ Audio History"};
+    juce::ListBox historyList;
+    MixHistoryModel historyModel;
+    juce::TextButton useHistoryButton{"Use Selected"};
+    bool historyExpanded = false;
+
     void onBrowseClicked();
     void onAnalyzeClicked();
     void onApplyClicked();
@@ -64,6 +84,9 @@ private:
     void updateMeters(const MixAnalysisResult& result);
     void timerCallback() override;
     void pollProcessingStatus();
+    void saveToHistory();
+    void refreshHistoryList();
+    void onUseHistoryClicked();
 
     void setupUI();
     void applyDarkTheme();

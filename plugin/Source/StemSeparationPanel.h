@@ -3,6 +3,18 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "PluginProcessor.h"
+#include "HistoryManager.h"
+
+class StemHistoryModel : public juce::ListBoxModel
+{
+public:
+    void setItems(const std::vector<HistoryItem>& newItems) { items = newItems; }
+    int getNumRows() override { return static_cast<int>(items.size()); }
+    void paintListBoxItem(int row, juce::Graphics& g, int w, int h, bool selected) override;
+    const HistoryItem* getItem(int row) const { return row >= 0 && row < static_cast<int>(items.size()) ? &items[static_cast<size_t>(row)] : nullptr; }
+private:
+    std::vector<HistoryItem> items;
+};
 
 class StemSeparationPanel : public juce::Component,
                             public juce::FileDragAndDropTarget,
@@ -18,13 +30,14 @@ public:
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
     void filesDropped(const juce::StringArray& files, int x, int y) override;
 
+    void loadFromHistory(const HistoryItem& item);
+
 private:
     AIVSTAudioProcessor& audioProcessor;
 
-    juce::Label dropZoneLabel{"dropZone", "Drop audio file here or click to browse"};
+    juce::Label dropZoneLabel{"dropZone", "Drop audio or select from history"};
     juce::TextButton browseButton{"Browse..."};
-    juce::TextButton recordButton{"Use Recorded Audio"};
-    juce::TextButton separateButton{"Separate Stems"};
+    juce::TextButton separateButton{"Separate"};
 
     juce::ToggleButton vocalsToggle{"Vocals"};
     juce::ToggleButton drumsToggle{"Drums"};
@@ -57,12 +70,20 @@ private:
     int pendingDownloads = 0;
     int completedDownloads = 0;
 
+    juce::TextButton historyToggle{"▶ Audio History"};
+    juce::ListBox historyList;
+    StemHistoryModel historyModel;
+    juce::TextButton useHistoryButton{"Use Selected"};
+    bool historyExpanded = false;
+
     void onBrowseClicked();
-    void onRecordClicked();
     void onSeparateClicked();
     void onExportClicked();
     void pollSeparationStatus();
     void exportStemsToFolder(const juce::File& folder);
+    void saveToHistory();
+    void refreshHistoryList();
+    void onUseHistoryClicked();
 
     void timerCallback() override;
 
