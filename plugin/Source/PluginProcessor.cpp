@@ -3,9 +3,9 @@
 
 AIVSTAudioProcessor::AIVSTAudioProcessor()
     : AudioProcessor(BusesProperties()
-                     .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                     .withInput("Input", juce::AudioChannelSet::stereo(), false)
                      .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      apiClient("http://localhost:3000/api/v1")
+      apiClient("http://localhost:3011/api/v1")
 {
     formatManager.registerBasicFormats();
 }
@@ -85,11 +85,15 @@ void AIVSTAudioProcessor::releaseResources()
 #ifndef JucePlugin_PreferredChannelConfigurations
 bool AIVSTAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
-    if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::mono()
-        && layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
+    const auto output = layouts.getMainOutputChannelSet();
+    const auto input = layouts.getMainInputChannelSet();
+
+    if (output != juce::AudioChannelSet::mono()
+        && output != juce::AudioChannelSet::stereo())
         return false;
 
-    if (layouts.getMainOutputChannelSet() != layouts.getMainInputChannelSet())
+    // Standalone audition must work with no input device enabled.
+    if (!input.isDisabled() && input != output)
         return false;
 
     return true;
@@ -127,17 +131,38 @@ void AIVSTAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         }
     }
 
-    if (hasGeneratedAudio())
+    if (hasGeneratedAudio() && generatedPlaybackActive)
     {
         const int numSamples = buffer.getNumSamples();
-        const int numChannels = juce::jmin(buffer.getNumChannels(), generatedBuffer.getNumChannels());
-        const int availableSamples = juce::jmin(numSamples, generatedBuffer.getNumSamples());
+        const int outputChannels = buffer.getNumChannels();
+        const int generatedChannels = generatedBuffer.getNumChannels();
+        const int remaining = generatedBuffer.getNumSamples() - generatedPlaybackPosition;
+        const int availableSamples = juce::jmax(0, juce::jmin(numSamples, remaining));
 
-        for (int ch = 0; ch < numChannels; ++ch)
+        if (availableSamples > 0)
         {
-            buffer.addFrom(ch, 0, generatedBuffer, ch, 0, availableSamples);
+            for (int ch = 0; ch < outputChannels; ++ch)
+            {
+                const int sourceChannel = generatedChannels > 0 ? juce::jmin(ch, generatedChannels - 1) : 0;
+                buffer.addFrom(ch, 0, generatedBuffer, sourceChannel, generatedPlaybackPosition, availableSamples, generatedPlaybackGain);
+            }
+
+            generatedPlaybackPosition += availableSamples;
+        }
+
+        if (generatedPlaybackPosition >= generatedBuffer.getNumSamples())
+        {
+            generatedPlaybackActive = false;
+            generatedPlaybackPosition = 0;
+            if (onStatusUpdate)
+                onStatusUpdate("Playback finished");
         }
     }
+
+    if (buffer.getNumChannels() > 0 && buffer.getNumSamples() > 0)
+        lastOutputRms.store(buffer.getRMSLevel(0, 0, buffer.getNumSamples()));
+    else
+        lastOutputRms.store(0.0f);
 
     juce::ignoreUnused(midiMessages);
 }
@@ -170,7 +195,14 @@ void AIVSTAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
         juce::ValueTree state = juce::ValueTree::fromXml(*xml);
         if (state.isValid() && state.hasType("AIVSTState"))
         {
-            juce::String endpoint = state.getProperty("apiEndpoint", "http://localhost:3000/api/v1");
+            juce::String endpoint = state.getProperty("apiEndpoint", "http://localhost:3011/api/v1");
+
+            // Migrate legacy default endpoint used by older plugin builds.
+            if (endpoint == "http://localhost:3000/api/v1")
+                endpoint = "http://localhost:3011/api/v1";
+            if (endpoint == "http://localhost:3001/api/v1")
+                endpoint = "http://localhost:3011/api/v1";
+
             apiClient.setEndpoint(endpoint);
         }
     }
@@ -209,11 +241,51 @@ void AIVSTAudioProcessor::loadGeneratedAudio(const juce::URL& url)
                                     static_cast<int>(reader->lengthInSamples));
             reader->read(&generatedBuffer, 0, static_cast<int>(reader->lengthInSamples), 0, true, true);
             delete reader;
+            generatedPlaybackPosition = 0;
+            generatedPlaybackActive = false;
 
             if (onStatusUpdate)
                 onStatusUpdate("Loaded generated audio: " + juce::String(generatedBuffer.getNumSamples()) + " samples");
         }
     }
+}
+
+void AIVSTAudioProcessor::startGeneratedPlayback()
+{
+    if (!hasGeneratedAudio())
+        return;
+
+    generatedPlaybackActive = true;
+}
+
+void AIVSTAudioProcessor::stopGeneratedPlayback()
+{
+    generatedPlaybackActive = false;
+}
+
+void AIVSTAudioProcessor::setGeneratedPlaybackPositionSeconds(double seconds)
+{
+    if (!hasGeneratedAudio())
+        return;
+
+    const int samplePos = static_cast<int>(seconds * currentSampleRate);
+    generatedPlaybackPosition = juce::jlimit(0, juce::jmax(0, generatedBuffer.getNumSamples() - 1), samplePos);
+}
+
+double AIVSTAudioProcessor::getGeneratedPlaybackPositionSeconds() const
+{
+    if (currentSampleRate <= 0.0)
+        return 0.0;
+
+    return static_cast<double>(generatedPlaybackPosition) / currentSampleRate;
+}
+
+double AIVSTAudioProcessor::getGeneratedPlaybackLengthSeconds() const
+{
+    if (currentSampleRate <= 0.0)
+        return 0.0;
+
+    return static_cast<double>(generatedBuffer.getNumSamples()) / currentSampleRate;
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
