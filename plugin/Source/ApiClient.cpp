@@ -1,13 +1,72 @@
 #include "ApiClient.h"
 
+namespace
+{
+juce::String normaliseEndpoint(juce::String endpoint)
+{
+    endpoint = endpoint.trim();
+
+    while (endpoint.endsWithChar('/'))
+        endpoint = endpoint.dropLastCharacters(1);
+
+    if (endpoint.contains("localhost:3000"))
+        endpoint = endpoint.replace("localhost:3000", "localhost:3011");
+    if (endpoint.contains("localhost:3001"))
+        endpoint = endpoint.replace("localhost:3001", "localhost:3011");
+
+    if (endpoint.contains("127.0.0.1:3000"))
+        endpoint = endpoint.replace("127.0.0.1:3000", "127.0.0.1:3011");
+    if (endpoint.contains("127.0.0.1:3001"))
+        endpoint = endpoint.replace("127.0.0.1:3001", "127.0.0.1:3011");
+
+    if (!endpoint.endsWithIgnoreCase("/api/v1"))
+    {
+        if (endpoint.endsWithIgnoreCase("/api"))
+            endpoint += "/v1";
+        else
+            endpoint += "/api/v1";
+    }
+
+    return endpoint;
+}
+
+juce::String extractApiError(const juce::DynamicObject* obj)
+{
+    if (obj == nullptr)
+        return {};
+
+    auto error = obj->getProperty("error");
+    if (error.isObject())
+    {
+        auto* errorObj = error.getDynamicObject();
+        if (errorObj != nullptr)
+        {
+            auto message = errorObj->getProperty("message").toString();
+            if (message.isNotEmpty())
+                return message;
+        }
+    }
+
+    auto topLevelMessage = obj->getProperty("message").toString();
+    if (topLevelMessage.isNotEmpty())
+        return topLevelMessage;
+
+    auto topLevelError = obj->getProperty("error").toString();
+    if (topLevelError.isNotEmpty())
+        return topLevelError;
+
+    return {};
+}
+}
+
 ApiClient::ApiClient(const juce::String& endpoint)
-    : apiEndpoint(endpoint)
+    : apiEndpoint(normaliseEndpoint(endpoint))
 {
 }
 
 void ApiClient::setEndpoint(const juce::String& endpoint)
 {
-    apiEndpoint = endpoint;
+    apiEndpoint = normaliseEndpoint(endpoint);
 }
 
 void ApiClient::generateMelody(const juce::String& prompt,
@@ -255,6 +314,9 @@ GenerationResult ApiClient::parseGenerationResult(const juce::var& json)
                     result.error = errorObj->getProperty("message").toString();
                 }
             }
+
+            if (result.error.isEmpty())
+                result.error = extractApiError(obj);
         }
     }
 
@@ -298,6 +360,9 @@ StemSeparationResult ApiClient::parseStemResult(const juce::var& json)
                     }
                 }
             }
+
+            if (!result.success)
+                result.error = extractApiError(obj);
         }
     }
 
@@ -348,6 +413,9 @@ MixAnalysisResult ApiClient::parseMixResult(const juce::var& json)
                     }
                 }
             }
+
+            if (!result.success)
+                result.error = extractApiError(obj);
         }
     }
 
@@ -387,6 +455,9 @@ MixProcessResult ApiClient::parseMixProcessResult(const juce::var& json)
                     result.error = errorObj->getProperty("message").toString();
                 }
             }
+
+            if (result.error.isEmpty())
+                result.error = extractApiError(obj);
         }
     }
 
@@ -425,21 +496,27 @@ void ApiClient::makePostRequest(const juce::String& path,
     juce::URL url(apiEndpoint + path);
     url = url.withPOSTData(jsonBody);
 
+    std::cout << "POST Request to: " << url.toString(true).toStdString() << std::endl;
+    std::cout << "Body: " << jsonBody.toStdString() << std::endl;
+
     std::thread([url, callback]()
     {
         auto options = juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inPostData)
             .withConnectionTimeoutMs(30000)
-            .withExtraHeaders("Content-Type: application/json");
+            .withExtraHeaders("Content-Type: application/json")
+            .withNumRedirectsToFollow(5);
 
         auto stream = url.createInputStream(options);
 
         if (stream != nullptr)
         {
             juce::String response = stream->readEntireStreamAsString();
+            std::cout << "Response: " << response.toStdString() << std::endl;
             callback(response, true);
         }
         else
         {
+            std::cout << "HTTP Request failed - stream is nullptr" << std::endl;
             callback("", false);
         }
     }).detach();

@@ -37,14 +37,14 @@ void CustomLookAndFeel::drawGlassEffect(juce::Graphics& g, juce::Rectangle<float
 
 void CustomLookAndFeel::drawButtonBackground(juce::Graphics& g,
                                               juce::Button& button,
-                                              const juce::Colour& backgroundColour,
+                                              const juce::Colour& buttonBackgroundColour,
                                               bool shouldDrawButtonAsHighlighted,
                                               bool shouldDrawButtonAsDown)
 {
     auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
     auto cornerSize = 8.0f;
 
-    juce::Colour baseColour = backgroundColour;
+    juce::Colour baseColour = buttonBackgroundColour;
     if (shouldDrawButtonAsDown)
         baseColour = baseColour.darker(0.2f);
     else if (shouldDrawButtonAsHighlighted)
@@ -76,6 +76,8 @@ void CustomLookAndFeel::drawButtonText(juce::Graphics& g,
                                         bool shouldDrawButtonAsHighlighted,
                                         bool shouldDrawButtonAsDown)
 {
+    juce::ignoreUnused(shouldDrawButtonAsHighlighted);
+
     auto font = juce::Font(14.0f, juce::Font::bold);
     g.setFont(font);
 

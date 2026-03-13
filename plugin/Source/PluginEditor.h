@@ -6,6 +6,7 @@
 #include "GenerationPanel.h"
 #include "StemSeparationPanel.h"
 #include "MixAnalysisPanel.h"
+#include "StudioPanel.h"
 #include "CustomLookAndFeel.h"
 
 class AIVSTAudioProcessorEditor : public juce::AudioProcessorEditor,
@@ -28,6 +29,7 @@ private:
     std::unique_ptr<GenerationPanel> generationPanel;
     std::unique_ptr<StemSeparationPanel> stemPanel;
     std::unique_ptr<MixAnalysisPanel> mixPanel;
+    std::unique_ptr<StudioPanel> studioPanel;
 
     juce::Label titleLabel;
     juce::Label versionLabel;

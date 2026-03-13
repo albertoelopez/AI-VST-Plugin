@@ -4,11 +4,13 @@ project(AI_VST VERSION 0.1.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+enable_testing()
 
 add_subdirectory(JUCE)
 
 juce_add_plugin(AIVST
     COMPANY_NAME "AI VST"
+    BUNDLE_ID "com.aivst.plugin"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT TRUE
@@ -35,6 +37,8 @@ target_sources(AIVST
         Source/StemSeparationPanel.h
         Source/MixAnalysisPanel.cpp
         Source/MixAnalysisPanel.h
+        Source/StudioPanel.cpp
+        Source/StudioPanel.h
         Source/CustomLookAndFeel.cpp
         Source/CustomLookAndFeel.h
         Source/HistoryManager.cpp
@@ -61,3 +65,19 @@ target_link_libraries(AIVST
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+add_executable(AIVSTTests
+    tests/PluginTests.cpp
+    Source/HistoryManager.cpp
+)
+
+target_include_directories(AIVSTTests PRIVATE Source)
+
+target_link_libraries(AIVSTTests
+    PRIVATE
+        juce::juce_core
+        juce::juce_data_structures
+        CURL::libcurl
+)
+
+add_test(NAME AIVSTTests COMMAND AIVSTTests)

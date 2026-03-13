@@ -9,10 +9,12 @@ AIVSTAudioProcessorEditor::AIVSTAudioProcessorEditor(AIVSTAudioProcessor& p)
     generationPanel = std::make_unique<GenerationPanel>(audioProcessor);
     stemPanel = std::make_unique<StemSeparationPanel>(audioProcessor);
     mixPanel = std::make_unique<MixAnalysisPanel>(audioProcessor);
+    studioPanel = std::make_unique<StudioPanel>(audioProcessor);
 
     tabbedComponent.addTab("Generate", customLookAndFeel.surfaceColour, generationPanel.get(), false);
     tabbedComponent.addTab("Stems", customLookAndFeel.surfaceColour, stemPanel.get(), false);
     tabbedComponent.addTab("Mix", customLookAndFeel.surfaceColour, mixPanel.get(), false);
+    tabbedComponent.addTab("Studio", customLookAndFeel.surfaceColour, studioPanel.get(), false);
 
     addAndMakeVisible(tabbedComponent);
 
@@ -180,8 +182,18 @@ void AIVSTAudioProcessorEditor::updateConnectionStatus()
 
 void AIVSTAudioProcessorEditor::setUIEnabled(bool enabled)
 {
-    tabbedComponent.setEnabled(enabled);
-    tabbedComponent.setAlpha(enabled ? 1.0f : 0.5f);
+    // Keep Studio usable offline so playback/editing can still be tested without API.
+    tabbedComponent.setEnabled(true);
+    tabbedComponent.setAlpha(1.0f);
+
+    if (generationPanel != nullptr)
+        generationPanel->setEnabled(enabled);
+    if (stemPanel != nullptr)
+        stemPanel->setEnabled(enabled);
+    if (mixPanel != nullptr)
+        mixPanel->setEnabled(enabled);
+    if (studioPanel != nullptr)
+        studioPanel->setEnabled(true);
 }
 
 void AIVSTAudioProcessorEditor::timerCallback()

@@ -1,12 +1,28 @@
 import { FastifyPluginAsync } from 'fastify'
 import type { MixAnalysis, ApiResponse } from '@ai-vst/types'
-import { Blob } from 'buffer'
 
 const INFERENCE_URL = process.env.INFERENCE_URL || 'http://localhost:8080'
 
+function isInvalidMultipartError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error
+    ? (error as { code: string }).code === 'FST_INVALID_MULTIPART_CONTENT_TYPE'
+    : false
+}
+
 export const mixRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/analyze', async (request, reply) => {
-    const data = await request.file()
+    let data
+    try {
+      data = await request.file()
+    } catch (error) {
+      if (isInvalidMultipartError(error)) {
+        return reply.status(400).send({
+          success: false,
+          error: { code: 'NO_FILE', message: 'No audio file provided' },
+        })
+      }
+      throw error
+    }
 
     if (!data) {
       return reply.status(400).send({
@@ -56,7 +72,18 @@ export const mixRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post('/process', async (request, reply) => {
     try {
-      const data = await request.file()
+      let data
+      try {
+        data = await request.file()
+      } catch (error) {
+        if (isInvalidMultipartError(error)) {
+          return reply.status(400).send({
+            success: false,
+            error: { code: 'NO_FILE', message: 'No audio file provided' },
+          })
+        }
+        throw error
+      }
 
       if (!data) {
         return reply.status(400).send({

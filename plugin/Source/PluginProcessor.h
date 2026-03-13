@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <atomic>
 #include "ApiClient.h"
 #include "HistoryManager.h"
 
@@ -11,6 +12,7 @@ class AIVSTAudioProcessor : public juce::AudioProcessor,
 public:
     AIVSTAudioProcessor();
     ~AIVSTAudioProcessor() override;
+    using juce::AudioProcessor::processBlock;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -51,6 +53,15 @@ public:
     void loadGeneratedAudio(const juce::URL& url);
     juce::AudioBuffer<float>& getGeneratedBuffer() { return generatedBuffer; }
     bool hasGeneratedAudio() const { return generatedBuffer.getNumSamples() > 0; }
+    void startGeneratedPlayback();
+    void stopGeneratedPlayback();
+    bool isGeneratedPlaybackActive() const { return generatedPlaybackActive; }
+    void setGeneratedPlaybackPositionSeconds(double seconds);
+    double getGeneratedPlaybackPositionSeconds() const;
+    double getGeneratedPlaybackLengthSeconds() const;
+    void setGeneratedPlaybackGain(float gain) { generatedPlaybackGain = juce::jlimit(0.0f, 2.0f, gain); }
+    float getGeneratedPlaybackGain() const { return generatedPlaybackGain; }
+    float getLastOutputRms() const { return lastOutputRms.load(); }
 
     std::function<void(const juce::String&)> onStatusUpdate;
 
@@ -62,6 +73,10 @@ private:
     juce::AudioBuffer<float> generatedBuffer;
     int recordPosition = 0;
     bool recording = false;
+    int generatedPlaybackPosition = 0;
+    bool generatedPlaybackActive = false;
+    float generatedPlaybackGain = 1.0f;
+    std::atomic<float> lastOutputRms{0.0f};
 
     double currentSampleRate = 44100.0;
 

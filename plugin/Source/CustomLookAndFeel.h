@@ -10,7 +10,7 @@ public:
 
     void drawButtonBackground(juce::Graphics& g,
                               juce::Button& button,
-                              const juce::Colour& backgroundColour,
+                              const juce::Colour& buttonBackgroundColour,
                               bool shouldDrawButtonAsHighlighted,
                               bool shouldDrawButtonAsDown) override;
 
