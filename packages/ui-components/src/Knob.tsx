@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 
 interface KnobProps {
   value: number
@@ -47,6 +47,18 @@ export function Knob({
   const handleMouseUp = useCallback(() => {
     setIsDragging(false)
   }, [])
+
+  useEffect(() => {
+    if (!isDragging) return
+
+    window.addEventListener('mousemove', handleMouseMove)
+    window.addEventListener('mouseup', handleMouseUp)
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove)
+      window.removeEventListener('mouseup', handleMouseUp)
+    }
+  }, [isDragging, handleMouseMove, handleMouseUp])
 
   const rotation = ((value - min) / (max - min)) * 270 - 135
 

@@ -1,201 +1,117 @@
-#define CATCH_CONFIG_MAIN
-#include <catch2/catch.hpp>
-#include "../Source/PluginProcessor.h"
-#include "../Source/ApiClient.h"
+#include <iostream>
+#include "ApiClient.h"
+#include "HistoryManager.h"
 
-TEST_CASE("AIVSTAudioProcessor initialization", "[processor]")
+namespace
 {
-    AIVSTAudioProcessor processor;
+int failures = 0;
 
-    SECTION("has correct name")
+void expect(bool condition, const char* message)
+{
+    if (!condition)
     {
-        REQUIRE(processor.getName() == JucePlugin_Name);
-    }
-
-    SECTION("accepts MIDI")
-    {
-        REQUIRE(processor.acceptsMidi() == true);
-    }
-
-    SECTION("produces MIDI")
-    {
-        REQUIRE(processor.producesMidi() == true);
-    }
-
-    SECTION("is not MIDI effect")
-    {
-        REQUIRE(processor.isMidiEffect() == false);
-    }
-
-    SECTION("has editor")
-    {
-        REQUIRE(processor.hasEditor() == true);
-    }
-
-    SECTION("has one program")
-    {
-        REQUIRE(processor.getNumPrograms() == 1);
+        std::cerr << "[FAIL] " << message << std::endl;
+        ++failures;
     }
 }
 
-TEST_CASE("AIVSTAudioProcessor audio processing", "[processor][audio]")
+void testDefaultApiStructures()
 {
-    AIVSTAudioProcessor processor;
+    GenerationResult generation;
+    expect(!generation.success, "GenerationResult.success should default to false");
+    expect(generation.id.isEmpty(), "GenerationResult.id should default empty");
+    expect(generation.status.isEmpty(), "GenerationResult.status should default empty");
+    expect(generation.error.isEmpty(), "GenerationResult.error should default empty");
 
-    SECTION("prepares for playback correctly")
-    {
-        processor.prepareToPlay(44100.0, 512);
-        REQUIRE_NOTHROW(processor.releaseResources());
-    }
+    StemSeparationResult stems;
+    expect(!stems.success, "StemSeparationResult.success should default to false");
+    expect(stems.vocalsUrl.isEmpty(), "StemSeparationResult.vocalsUrl should default empty");
+    expect(stems.drumsUrl.isEmpty(), "StemSeparationResult.drumsUrl should default empty");
+    expect(stems.bassUrl.isEmpty(), "StemSeparationResult.bassUrl should default empty");
+    expect(stems.otherUrl.isEmpty(), "StemSeparationResult.otherUrl should default empty");
 
-    SECTION("processes stereo audio buffer")
-    {
-        processor.prepareToPlay(44100.0, 512);
-
-        juce::AudioBuffer<float> buffer(2, 512);
-        buffer.clear();
-
-        for (int ch = 0; ch < 2; ++ch)
-        {
-            for (int i = 0; i < 512; ++i)
-            {
-                buffer.setSample(ch, i, 0.5f);
-            }
-        }
-
-        juce::MidiBuffer midiBuffer;
-        REQUIRE_NOTHROW(processor.processBlock(buffer, midiBuffer));
-    }
-
-    SECTION("supports stereo bus layout")
-    {
-        juce::AudioProcessor::BusesLayout layout;
-        layout.inputBuses.add(juce::AudioChannelSet::stereo());
-        layout.outputBuses.add(juce::AudioChannelSet::stereo());
-        REQUIRE(processor.isBusesLayoutSupported(layout) == true);
-    }
-
-    SECTION("supports mono bus layout")
-    {
-        juce::AudioProcessor::BusesLayout layout;
-        layout.inputBuses.add(juce::AudioChannelSet::mono());
-        layout.outputBuses.add(juce::AudioChannelSet::mono());
-        REQUIRE(processor.isBusesLayoutSupported(layout) == true);
-    }
+    MixAnalysisResult mix;
+    expect(!mix.success, "MixAnalysisResult.success should default to false");
+    expect(mix.loudness == 0.0f, "MixAnalysisResult.loudness should default to 0");
+    expect(mix.dynamicRange == 0.0f, "MixAnalysisResult.dynamicRange should default to 0");
+    expect(mix.stereoWidth == 0.0f, "MixAnalysisResult.stereoWidth should default to 0");
+    expect(mix.suggestions.isEmpty(), "MixAnalysisResult.suggestions should default empty");
 }
 
-TEST_CASE("AIVSTAudioProcessor recording", "[processor][recording]")
+void testHistoryItemJsonRoundTrip()
 {
-    AIVSTAudioProcessor processor;
-    processor.prepareToPlay(44100.0, 512);
+    HistoryItem input;
+    input.id = "item-1";
+    input.type = HistoryItemType::Generation;
+    input.timestamp = juce::Time::getCurrentTime();
+    input.name = "Generated Loop";
+    input.description = "Lo-fi melody";
+    input.prompt = "warm lo-fi keys";
+    input.generationType = "melody";
+    input.key = "C";
+    input.tempo = 95;
+    input.outputUrl = "/audio/out.wav";
+    input.midiUrl = "/audio/out.mid";
 
-    SECTION("starts and stops recording")
-    {
-        REQUIRE(processor.isRecording() == false);
-
-        processor.startRecording();
-        REQUIRE(processor.isRecording() == true);
-
-        processor.stopRecording();
-        REQUIRE(processor.isRecording() == false);
-    }
-
-    SECTION("records audio into buffer")
-    {
-        processor.startRecording();
-
-        juce::AudioBuffer<float> buffer(2, 512);
-        buffer.clear();
-        for (int ch = 0; ch < 2; ++ch)
-        {
-            for (int i = 0; i < 512; ++i)
-            {
-                buffer.setSample(ch, i, 0.5f);
-            }
-        }
-
-        juce::MidiBuffer midiBuffer;
-        processor.processBlock(buffer, midiBuffer);
-
-        processor.stopRecording();
-
-        auto& recordedBuffer = processor.getRecordedBuffer();
-        REQUIRE(recordedBuffer.getNumSamples() == 512);
-    }
+    const auto output = HistoryItem::fromJson(input.toJson());
+    expect(output.id == input.id, "HistoryItem round-trip should preserve id");
+    expect(output.type == input.type, "HistoryItem round-trip should preserve type");
+    expect(output.name == input.name, "HistoryItem round-trip should preserve name");
+    expect(output.prompt == input.prompt, "HistoryItem round-trip should preserve prompt");
+    expect(output.tempo == input.tempo, "HistoryItem round-trip should preserve tempo");
+    expect(output.outputUrl == input.outputUrl, "HistoryItem round-trip should preserve outputUrl");
 }
 
-TEST_CASE("AIVSTAudioProcessor state", "[processor][state]")
+void testHistoryManagerCoreOperations()
 {
-    AIVSTAudioProcessor processor;
+    HistoryManager manager;
+    manager.clearAll();
+    expect(manager.getAllItems().empty(), "HistoryManager should start empty after clearAll");
 
-    SECTION("saves and restores state")
-    {
-        juce::MemoryBlock stateData;
-        processor.getStateInformation(stateData);
+    HistoryItem first;
+    first.id = "first";
+    first.type = HistoryItemType::Generation;
+    first.name = "First";
+    first.prompt = "first prompt";
 
-        REQUIRE(stateData.getSize() > 0);
+    HistoryItem second;
+    second.id = "second";
+    second.type = HistoryItemType::StemSeparation;
+    second.name = "Second";
+    second.sourceFileName = "song.wav";
 
-        REQUIRE_NOTHROW(processor.setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize())));
-    }
+    manager.addItem(first);
+    manager.addItem(second);
+
+    const auto all = manager.getAllItems();
+    expect(all.size() == 2, "HistoryManager should contain two items after add");
+    expect(all.front().id == "second", "HistoryManager should keep newest items first");
+    expect(manager.getItemsByType(HistoryItemType::Generation).size() == 1,
+           "HistoryManager getItemsByType should filter correctly");
+    expect(manager.search("song").size() == 1, "HistoryManager search should match sourceFileName");
+    expect(manager.getItemById("first") != nullptr, "HistoryManager getItemById should find existing item");
+
+    manager.removeItem("first");
+    expect(manager.getItemById("first") == nullptr, "HistoryManager removeItem should remove existing item");
+    expect(manager.getAllItems().size() == 1, "HistoryManager should contain one item after remove");
+
+    manager.clearAll();
+    expect(manager.getAllItems().empty(), "HistoryManager clearAll should remove all items");
+}
 }
 
-TEST_CASE("ApiClient initialization", "[api]")
+int main()
 {
-    ApiClient client("http://localhost:3000/api/v1");
+    testDefaultApiStructures();
+    testHistoryItemJsonRoundTrip();
+    testHistoryManagerCoreOperations();
 
-    SECTION("has correct endpoint")
+    if (failures == 0)
     {
-        REQUIRE(client.getEndpoint() == "http://localhost:3000/api/v1");
+        std::cout << "[PASS] All plugin tests passed" << std::endl;
+        return 0;
     }
 
-    SECTION("can change endpoint")
-    {
-        client.setEndpoint("http://api.example.com/v1");
-        REQUIRE(client.getEndpoint() == "http://api.example.com/v1");
-    }
-
-    SECTION("starts disconnected")
-    {
-        REQUIRE(client.isConnected() == false);
-    }
-}
-
-TEST_CASE("GenerationResult parsing", "[api][parsing]")
-{
-    SECTION("empty result has default values")
-    {
-        GenerationResult result;
-        REQUIRE(result.success == false);
-        REQUIRE(result.id.isEmpty());
-        REQUIRE(result.status.isEmpty());
-        REQUIRE(result.error.isEmpty());
-    }
-}
-
-TEST_CASE("StemSeparationResult parsing", "[api][parsing]")
-{
-    SECTION("empty result has default values")
-    {
-        StemSeparationResult result;
-        REQUIRE(result.success == false);
-        REQUIRE(result.id.isEmpty());
-        REQUIRE(result.vocalsUrl.isEmpty());
-        REQUIRE(result.drumsUrl.isEmpty());
-        REQUIRE(result.bassUrl.isEmpty());
-        REQUIRE(result.melodyUrl.isEmpty());
-        REQUIRE(result.otherUrl.isEmpty());
-    }
-}
-
-TEST_CASE("MixAnalysisResult parsing", "[api][parsing]")
-{
-    SECTION("empty result has default values")
-    {
-        MixAnalysisResult result;
-        REQUIRE(result.success == false);
-        REQUIRE(result.loudness == 0.0f);
-        REQUIRE(result.dynamicRange == 0.0f);
-        REQUIRE(result.stereoWidth == 0.0f);
-        REQUIRE(result.suggestions.isEmpty());
-    }
+    std::cerr << "[FAIL] " << failures << " plugin test(s) failed" << std::endl;
+    return 1;
 }

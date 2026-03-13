@@ -17,6 +17,10 @@ export interface GenerationParameters {
   tempo?: number
   genre?: string
   duration?: number
+  durationMs?: number
+  temperature?: number
+  topk?: number
+  cfgScale?: number
 }
 
 export interface GenerationResult {
@@ -65,5 +69,6 @@ export interface ApiResponse<T> {
   meta?: {
     requestId: string
     processingTime?: number
+    progress?: number
   }
 }
